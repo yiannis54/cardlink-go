@@ -1,12 +1,23 @@
 # cardlink-go
 
-Go SDK for [Cardlink](https://developer.cardlink.gr/) **VPOS XML 2.1** (HTTP XML + Canonical XML 1.0 digest), with sandbox/production endpoints for Cardlink, Nexi, and Worldline.
+Go SDK for [Cardlink](https://developer.cardlink.gr/) **redirect** (HTML form POST + digest) and **VPOS XML 2.1** (HTTP XML + Canonical XML 1.0 digest), with sandbox/production endpoints for Cardlink, Nexi, and Worldline.
 
 ## Install
 
 ```bash
 go get github.com/yiannis54/cardlink-go@latest
 ```
+
+## Redirect payments
+
+1. Configure [`cardlink.Config`](cardlink/config.go) with `MID`, `SharedSecret`, `Environment` (`Sandbox` / `Production`), and `BusinessPartner` (`Cardlink`, `Nexi`, `Worldline`).
+2. Build a [`redirect.PaymentRequest`](redirect/payment.go), then [`redirect.Signer.Sign`](redirect/signer.go) to obtain POST fields including `digest` (server-side only).
+3. POST the browser to `cfg.RedirectURL()` (path `/vpos/shophandlermpi`), or render [`redirect.FormHTML`](redirect/html.go).
+4. On return to `confirmUrl` / `cancelUrl`, call [`Signer.VerifyResponse`](redirect/verify.go). Use [`IsServerToServerCallback`](redirect/callback.go) to detect delayed `Modirum VPOS` background posts. Cardlink may retry server-to-server posts: respond with **200** for recognized orders, **406** if unknown, **400** for malformed input (per gateway documentation); implement idempotency on `orderid`.
+
+**Subscriptions (master):** set `ExtRecurringFrequency`, `ExtRecurringEndDate` on `PaymentRequest`. For **unscheduled** recurring, set `Var6` to `rcauto=false` per Cardlink docs. **Installments** use `ExtInstallmentOffset` / `ExtInstallmentPeriod` — not combinable with recurring.
+
+**IRIS (redirect):** set `PayMethod` to `IRIS` where supported. **IRIS QR** generation for display uses VPOS XML — see below.
 
 ## VPOS XML 2.1
 
@@ -123,18 +134,21 @@ Sandbox hosts (examples):
 - Nexi: `https://alphaecommerce-test.cardlink.gr`
 - Worldline: `https://eurocommerce-test.cardlink.gr`
 
-Production hosts omit `-test` where applicable — see [`cardlink/config.go`](cardlink/config.go). Override with `VPOSXMLBaseURL` if needed.
+Production hosts omit `-test` where applicable — see [`cardlink/config.go`](cardlink/config.go). Override the Redirect origin with `RedirectBaseURL` if needed.
 
 ## Examples
 
 See [`examples/`](examples/):
 
+- `examples/redirect` — sign a payment and print the checkout form
+- `examples/redirect-callback` — verify Redirect confirmUrl callbacks
 - `examples/vposxml` — initialize client config and use `vposxml.ClientAPI` in app code
 - `examples/vposxml/mock_usage_test.go` — unit test pattern using `vposxml.MockClientAPI`
 - `examples/webhook` — verify VPOS XML callbacks/notifications
 
 ## Documentation
 
+- [Redirect integration](https://developer.cardlink.gr/api_products_categories/redirect-integration/)
 - [Recurring transactions](https://developer.cardlink.gr/documentation_categories/recurring-transactions/)
 - [VPOS XML sample requests](https://developer.cardlink.gr/api_products_categories/vpos-xml-requests/)
 - [Payment Link through XML API](https://developer.cardlink.gr/api_products_categories/payment-link/)
